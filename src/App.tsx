@@ -35,6 +35,7 @@ import {
   saveTheme,
 } from './utils/storage';
 import { generateApprovedClaimPdf } from './utils/pdfGenerator';
+import { buildClientFallbackWbgtCard, fetchBrowserOpenMeteo } from './utils/clientWeather';
 import { CairnLogo } from './components/CairnLogo';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -144,7 +145,7 @@ export default function App() {
           setHealth({
             status: 'ok',
             geminiConfigured: false,
-            model: 'gemini-2.5-flash',
+            model: 'gemini-3.5-flash-lite',
             envSource: 'none',
           });
         }
@@ -184,6 +185,25 @@ export default function App() {
     abortRef.current?.abort();
     abortRef.current = null;
     setIsStreaming(false);
+
+    const markStopped = (steps: TraceStep[]): TraceStep[] =>
+      steps.map((step) =>
+        step.status === 'running'
+          ? {
+              ...step,
+              status: 'stopped',
+              detail: 'Stopped by user.',
+              timestamp: new Date().toISOString(),
+            }
+          : step
+      );
+
+    let stoppedTraceSnapshot: TraceStep[] = [];
+    setLiveTrace((prev) => {
+      stoppedTraceSnapshot = markStopped(prev);
+      return stoppedTraceSnapshot;
+    });
+
     if (activeSessionId) {
       setSessions((prev) =>
         prev.map((s) =>
@@ -197,6 +217,12 @@ export default function App() {
                         ...m,
                         isStreaming: false,
                         content: m.content || 'Generation stopped by user.',
+                        trace:
+                          m.trace && m.trace.length > 0
+                            ? markStopped(m.trace)
+                            : stoppedTraceSnapshot.length > 0
+                              ? stoppedTraceSnapshot
+                              : undefined,
                       }
                     : m
                 ),
@@ -294,60 +320,217 @@ export default function App() {
     setLiveTrace([]);
 
     try {
-      const response = await fetch('/api/agent/stream', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: cleanPrompt,
-          mode: options.runMode,
-          language,
-          attachmentText: options.file?.extractedText,
-          attachmentName: options.file?.name,
-        }),
-        signal: controller.signal,
-      });
+      const executeStreamAttempt = async (
+        clientWeather?: Awaited<ReturnType<typeof fetchBrowserOpenMeteo>>
+      ): Promise<Extract<AgentSseEvent, { type: 'result' }> | null> => {
+        const response = await fetch('/api/agent/stream', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: cleanPrompt,
+            mode: options.runMode,
+            language,
+            attachmentText: options.file?.extractedText,
+            attachmentName: options.file?.name,
+            ...(clientWeather ? { clientWeather } : {}),
+          }),
+          signal: controller.signal,
+        });
 
-      if (!response.ok || !response.body) {
-        const errText = await response.text().catch(() => 'Agent request failed.');
-        throw new Error(errText || `HTTP ${response.status}`);
-      }
+        if (!response.ok || !response.body) {
+          const errText = await response.text().catch(() => 'Agent request failed.');
+          throw new Error(errText || `HTTP ${response.status}`);
+        }
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let finalResult: Extract<AgentSseEvent, { type: 'result' }> | null = null;
 
-      const applyEvent = (ev: AgentSseEvent) => {
-        if (ev.type === 'trace') {
-          setLiveTrace((prev) => {
-            const idx = prev.findIndex((s) => s.id === ev.step.id);
-            if (idx >= 0) {
-              const next = [...prev];
-              next[idx] = ev.step;
-              return next;
+        const applyEvent = (ev: AgentSseEvent) => {
+          if (ev.type === 'trace') {
+            setLiveTrace((prev) => {
+              const idx = prev.findIndex((s) => s.id === ev.step.id);
+              if (idx >= 0) {
+                const next = [...prev];
+                next[idx] = ev.step;
+                return next;
+              }
+              return [...prev, ev.step];
+            });
+            return;
+          }
+
+          if (ev.type === 'text_delta') {
+            setSessions((prev) =>
+              prev.map((s) =>
+                s.id !== sessionId
+                  ? s
+                  : {
+                      ...s,
+                      messages: s.messages.map((m) =>
+                        m.id === assistantMsgId ? { ...m, content: m.content + ev.delta } : m
+                      ),
+                    }
+              )
+            );
+            return;
+          }
+
+          if (ev.type === 'result') {
+            finalResult = ev;
+            // Defer committing a server rate-limit error until browser-IP Open-Meteo fallback is attempted
+            const canTryBrowserFallback =
+              !clientWeather &&
+              (ev.errorCard?.code === 'WEATHER_RATE_LIMITED' ||
+                ev.errorCard?.code === 'WEATHER_OUTAGE') &&
+              Boolean(ev.errorCard.retryLocation);
+
+            if (canTryBrowserFallback) {
+              return;
             }
-            return [...prev, ev.step];
-          });
-          return;
+
+            setLiveTrace(ev.trace);
+            setSessions((prev) =>
+              prev.map((s) =>
+                s.id !== sessionId
+                  ? s
+                  : {
+                      ...s,
+                      updatedAt: new Date().toISOString(),
+                      messages: s.messages.map((m) =>
+                        m.id === assistantMsgId
+                          ? {
+                              ...m,
+                              content: ev.content,
+                              wbgtCard: ev.wbgtCard,
+                              reliefCard: ev.reliefCard,
+                              errorCard: ev.errorCard,
+                              trace: ev.trace,
+                              modelUsed: ev.modelUsed,
+                              fallbackBanner: ev.fallbackBanner,
+                              isStreaming: false,
+                            }
+                          : m
+                      ),
+                    }
+              )
+            );
+
+            const nextTelemetry = incrementTelemetry({
+              runsCompleted: 1,
+              liveWbgtChecks: ev.wbgtCard ? 1 : 0,
+              lettersAudited: ev.reliefCard ? 1 : 0,
+            });
+            setTelemetry(nextTelemetry);
+            return;
+          }
+
+          if (ev.type === 'error') {
+            setSessions((prev) =>
+              prev.map((s) =>
+                s.id !== sessionId
+                  ? s
+                  : {
+                      ...s,
+                      messages: s.messages.map((m) =>
+                        m.id === assistantMsgId
+                          ? {
+                              ...m,
+                              content: ev.message,
+                              errorCard: {
+                                code: 'AGENT_ERROR',
+                                title: 'Agent Pipeline Error',
+                                message: ev.message,
+                                suggestion: 'Retry the request or switch to another city/letter.',
+                              },
+                              isStreaming: false,
+                            }
+                          : m
+                      ),
+                    }
+              )
+            );
+          }
+        };
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const parts = buffer.split('\n\n');
+          buffer = parts.pop() || '';
+          for (const rawBlock of parts) {
+            const line = rawBlock.split('\n').find((l) => l.startsWith('data: '));
+            if (!line) continue;
+            try {
+              const parsed = JSON.parse(line.slice(6)) as AgentSseEvent;
+              applyEvent(parsed);
+            } catch {
+              // Ignore malformed SSE chunk
+            }
+          }
         }
 
-        if (ev.type === 'text_delta') {
-          setSessions((prev) =>
-            prev.map((s) =>
-              s.id !== sessionId
-                ? s
-                : {
-                    ...s,
-                    messages: s.messages.map((m) =>
-                      m.id === assistantMsgId ? { ...m, content: m.content + ev.delta } : m
-                    ),
-                  }
-            )
-          );
-          return;
-        }
+        return finalResult;
+      };
 
-        if (ev.type === 'result') {
-          setLiveTrace(ev.trace);
+      const firstResult = await executeStreamAttempt(undefined);
+
+      // Layer (c): If the cloud host IP was rate-limited (HTTP 429) or blocked by Open-Meteo,
+      // fetch live Open-Meteo readings directly from the user's browser IP and complete WBGT.
+      if (
+        firstResult &&
+        (firstResult.errorCard?.code === 'WEATHER_RATE_LIMITED' ||
+          firstResult.errorCard?.code === 'WEATHER_OUTAGE') &&
+        firstResult.errorCard.retryLocation &&
+        !controller.signal.aborted
+      ) {
+        const retryLoc = firstResult.errorCard.retryLocation;
+        const retryOcc = firstResult.errorCard.retryOccupation || 'Outdoor worker';
+        const retryHours = firstResult.errorCard.retryShiftHours || 8;
+
+        const browserReadings = await fetchBrowserOpenMeteo(retryLoc, controller.signal);
+        if (browserReadings && !controller.signal.aborted) {
+          try {
+            await executeStreamAttempt(browserReadings);
+          } catch {
+            // Final client-side deterministic WBGT fallback if backend retry fails
+            const localCard = buildClientFallbackWbgtCard(browserReadings, retryOcc, retryHours);
+            const fallbackSummary = `• Live ${localCard.locationName} Outdoor WBGT is ${localCard.wbgtC.toFixed(
+              1
+            )}°C (${localCard.riskLevel}) at ${localCard.temperatureC.toFixed(1)}°C air temp and ${
+              localCard.humidityPct
+            }% RH (fetched directly via browser).\n• Follow ${localCard.protocol.workMinutes}m work / ${
+              localCard.protocol.restMinutes
+            }m shaded rest with ${localCard.protocol.hydrationMlPerHour} mL/hr fluids.`;
+            setSessions((prev) =>
+              prev.map((s) =>
+                s.id !== sessionId
+                  ? s
+                  : {
+                      ...s,
+                      updatedAt: new Date().toISOString(),
+                      messages: s.messages.map((m) =>
+                        m.id === assistantMsgId
+                          ? {
+                              ...m,
+                              content: fallbackSummary,
+                              wbgtCard: localCard,
+                              errorCard: undefined,
+                              modelUsed: 'Browser Open-Meteo',
+                              isStreaming: false,
+                            }
+                          : m
+                      ),
+                    }
+              )
+            );
+            setTelemetry(incrementTelemetry({ runsCompleted: 1, liveWbgtChecks: 1 }));
+          }
+        } else if (!controller.signal.aborted) {
+          // Browser fetch also failed — commit the honest inline error recovery card
+          setLiveTrace(firstResult.trace);
           setSessions((prev) =>
             prev.map((s) =>
               s.id !== sessionId
@@ -359,13 +542,10 @@ export default function App() {
                       m.id === assistantMsgId
                         ? {
                             ...m,
-                            content: ev.content,
-                            wbgtCard: ev.wbgtCard,
-                            reliefCard: ev.reliefCard,
-                            errorCard: ev.errorCard,
-                            trace: ev.trace,
-                            modelUsed: ev.modelUsed,
-                            fallbackBanner: ev.fallbackBanner,
+                            content: firstResult.content,
+                            errorCard: firstResult.errorCard,
+                            trace: firstResult.trace,
+                            modelUsed: firstResult.modelUsed,
                             isStreaming: false,
                           }
                         : m
@@ -373,61 +553,6 @@ export default function App() {
                   }
             )
           );
-
-          const nextTelemetry = incrementTelemetry({
-            runsCompleted: 1,
-            liveWbgtChecks: ev.wbgtCard ? 1 : 0,
-            lettersAudited: ev.reliefCard ? 1 : 0,
-          });
-          setTelemetry(nextTelemetry);
-          return;
-        }
-
-        if (ev.type === 'error') {
-          setSessions((prev) =>
-            prev.map((s) =>
-              s.id !== sessionId
-                ? s
-                : {
-                    ...s,
-                    messages: s.messages.map((m) =>
-                      m.id === assistantMsgId
-                        ? {
-                            ...m,
-                            content: ev.message,
-                            errorCard: {
-                              code: 'AGENT_ERROR',
-                              title: 'Agent Pipeline Error',
-                              message: ev.message,
-                              suggestion: 'Retry the request or switch to another city/letter.',
-                            },
-                            isStreaming: false,
-                          }
-                        : m
-                    ),
-                  }
-            )
-          );
-        }
-      };
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const parts = buffer.split('\n\n');
-        buffer = parts.pop() || '';
-        for (const rawBlock of parts) {
-          const line = rawBlock
-            .split('\n')
-            .find((l) => l.startsWith('data: '));
-          if (!line) continue;
-          try {
-            const parsed = JSON.parse(line.slice(6)) as AgentSseEvent;
-            applyEvent(parsed);
-          } catch {
-            // Ignore malformed SSE chunk
-          }
         }
       }
     } catch (err) {
@@ -809,7 +934,7 @@ export default function App() {
                                   onChange={(e) => setEditingDraft(e.target.value)}
                                   rows={3}
                                   aria-label="Edit message"
-                                  className="w-full resize-none bg-transparent text-sm text-[#111827] dark:text-[#F3F4F6] focus:outline-none"
+                                  className="w-full resize-none rounded-lg bg-white dark:bg-[#161920] text-sm text-[#111827] dark:text-gray-100 placeholder:text-[#6B7280] dark:placeholder:text-gray-400 focus:outline-none"
                                 />
                                 <div className="flex items-center justify-end gap-2">
                                   <button

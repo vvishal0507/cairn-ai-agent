@@ -7,6 +7,7 @@ import type { AgentRunPayload, AgentSseEvent, LanguageCode, WorkspaceMode } from
 import { createIpRateLimiter, getHealthPayload, resolveServerConfig } from './server/config';
 import { runCairnAgentStream } from './server/orchestrator';
 import { extractPdfTextFromBuffer } from './server/tools';
+import { validateClientWeatherReadings } from './server/weatherCache';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -115,6 +116,7 @@ async function startServer() {
 
     const mode: WorkspaceMode = VALID_MODES.has(body.mode) ? body.mode : 'heat';
     const language: LanguageCode = VALID_LANGUAGES.has(body.language) ? body.language : 'en';
+    const clientWeather = validateClientWeatherReadings(body.clientWeather) || undefined;
 
     const payload: AgentRunPayload = {
       prompt: prompt || `Audit the attached document (${attachmentName || 'file'}).`,
@@ -122,6 +124,7 @@ async function startServer() {
       language,
       attachmentText,
       attachmentName,
+      clientWeather,
     };
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');

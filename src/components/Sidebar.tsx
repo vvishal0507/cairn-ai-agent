@@ -107,27 +107,29 @@ export function Sidebar({
             type="button"
             onClick={() => onChangeMode('heat')}
             aria-pressed={mode === 'heat'}
-            className={`flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+            title={t.modeHeat}
+            className={`min-w-0 overflow-hidden flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
               mode === 'heat'
                 ? 'bg-[#FFFFFF] dark:bg-[#1E222B] text-[#111827] dark:text-[#F3F4F6] shadow-xs'
                 : 'text-[#6B7280] dark:text-[#9CA3AF] hover:text-[#111827] dark:hover:text-[#F3F4F6]'
             }`}
           >
             <Thermometer className="w-3 h-3 shrink-0 text-[#D97706]" />
-            <span>{t.modeHeat}</span>
+            <span className="min-w-0 truncate">{t.modeHeat}</span>
           </button>
           <button
             type="button"
             onClick={() => onChangeMode('relief')}
             aria-pressed={mode === 'relief'}
-            className={`flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+            title={t.modeRelief}
+            className={`min-w-0 overflow-hidden flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
               mode === 'relief'
                 ? 'bg-[#FFFFFF] dark:bg-[#1E222B] text-[#111827] dark:text-[#F3F4F6] shadow-xs'
                 : 'text-[#6B7280] dark:text-[#9CA3AF] hover:text-[#111827] dark:hover:text-[#F3F4F6]'
             }`}
           >
             <FileSearch className="w-3 h-3 shrink-0 text-[#D97706]" />
-            <span>{t.modeRelief}</span>
+            <span className="min-w-0 truncate">{t.modeRelief}</span>
           </button>
         </div>
       </div>

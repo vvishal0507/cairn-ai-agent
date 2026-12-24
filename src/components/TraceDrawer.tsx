@@ -4,6 +4,7 @@ import {
   Circle,
   Loader2,
   Lock,
+  Square,
   X,
 } from 'lucide-react';
 import type { LanguageCode, TraceStep } from '../shared/types';
@@ -82,6 +83,8 @@ export function TraceDrawer({
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     ) : step.status === 'blocked' ? (
                       <Lock className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+                    ) : step.status === 'stopped' ? (
+                      <Square className="w-3 h-3 text-[#6B7280] dark:text-[#9CA3AF] fill-current shrink-0" />
                     ) : step.status === 'error' ? (
                       <AlertTriangle className="w-3.5 h-3.5 text-[#E11D48] shrink-0" />
                     ) : (
@@ -91,11 +94,18 @@ export function TraceDrawer({
                       {step.index}. {step.label}
                     </span>
                   </div>
-                  {typeof step.latencyMs === 'number' && (
+                  {step.status === 'stopped' ? (
+                    <span
+                      data-testid="trace-step-stopped"
+                      className="text-[10px] font-mono uppercase text-[#6B7280] dark:text-[#9CA3AF] shrink-0"
+                    >
+                      stopped
+                    </span>
+                  ) : typeof step.latencyMs === 'number' ? (
                     <span className="text-[10px] font-mono tabular-nums text-[#6B7280] dark:text-[#9CA3AF] shrink-0">
                       {step.latencyMs}ms
                     </span>
-                  )}
+                  ) : null}
                 </div>
                 <p className="mt-1.5 text-[11px] text-[#4B5563] dark:text-[#9CA3AF] leading-relaxed break-words">
                   {step.detail}

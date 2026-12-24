@@ -53,7 +53,7 @@ export function resolveServerConfig(
   }
 
   const rawModel = (env.GEMINI_MODEL || '').trim();
-  const modelName = rawModel || 'gemini-2.5-flash';
+  const modelName = rawModel || 'gemini-3.5-flash-lite';
 
   const parsedPort = Number(env.PORT);
   const port =

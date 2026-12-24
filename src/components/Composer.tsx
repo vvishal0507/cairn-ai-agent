@@ -182,7 +182,7 @@ export function Composer({
             mode === 'heat' ? t.composerPlaceholderHeat : t.composerPlaceholderRelief
           }
           aria-label="Ask Cairn"
-          className="w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-sm text-[#111827] dark:text-[#F3F4F6] placeholder:text-[#9CA3AF] focus:outline-none leading-relaxed"
+          className="w-full resize-none rounded-t-2xl bg-white dark:bg-[#161920] px-4 pt-3.5 pb-2 text-sm text-[#111827] dark:text-gray-100 placeholder:text-[#6B7280] dark:placeholder:text-gray-400 caret-[#D97706] focus:outline-none leading-relaxed"
         />
 
         {/* Composer Action Toolbar */}

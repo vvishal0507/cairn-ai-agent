@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/shared/wbgt.test.ts src/shared/auditEngine.test.ts server/config.test.ts"
+    "test": "tsx --test src/shared/wbgt.test.ts src/shared/auditEngine.test.ts server/config.test.ts server/weatherCache.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

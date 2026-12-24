@@ -21,7 +21,7 @@ export type TraceStepId =
   | 'APPROVAL_GATE'
   | 'STRUCTURED_RESPONSE';
 
-export type TraceStepStatus = 'pending' | 'running' | 'completed' | 'blocked' | 'error';
+export type TraceStepStatus = 'pending' | 'running' | 'completed' | 'blocked' | 'error' | 'stopped';
 
 export interface TraceStep {
   id: TraceStepId;
@@ -88,6 +88,7 @@ export interface WbgtCardData {
   protocol: WorkRestProtocol;
   peakWindow: HourlyPeakWindow | null;
   shelters: ShelterSearchResult;
+  weatherSource?: string;
   checkIn?: {
     type: SafetyCheckInType;
     loggedAt: string;
@@ -136,10 +137,34 @@ export interface AttachedFileInfo {
 }
 
 export interface AgentErrorCardData {
-  code: 'INVALID_LOCATION' | 'WEATHER_OUTAGE' | 'MISSING_DOCUMENT' | 'AGENT_ERROR';
+  code:
+    | 'INVALID_LOCATION'
+    | 'WEATHER_OUTAGE'
+    | 'WEATHER_RATE_LIMITED'
+    | 'MISSING_DOCUMENT'
+    | 'AGENT_ERROR';
   title: string;
   message: string;
   suggestion: string;
+  retryLocation?: string;
+  retryOccupation?: string;
+  retryShiftHours?: number;
+}
+
+export interface ClientWeatherReadings {
+  locationName: string;
+  country: string;
+  latitude: number;
+  longitude: number;
+  timezone: string;
+  observedAt: string;
+  temperatureC: number;
+  humidityPct: number;
+  windSpeedKmh?: number;
+  precipitationMm?: number;
+  hourlyTimes?: string[];
+  hourlyTemps?: number[];
+  hourlyHumidities?: number[];
 }
 
 export interface ChatMessage {
@@ -195,6 +220,7 @@ export interface AgentRunPayload {
   language: LanguageCode;
   attachmentText?: string;
   attachmentName?: string;
+  clientWeather?: ClientWeatherReadings;
   history?: Array<{ role: 'user' | 'assistant'; content: string }>;
 }
 

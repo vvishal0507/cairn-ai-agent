@@ -34,7 +34,7 @@ Push this repository to GitHub and configure a single environment variable in yo
 | Variable | Required | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `GEMINI_API_KEY` | Yes (for live Gemini AI) | — | Server-side Gemini API key (never prefixed with `VITE_`). Also falls back to `API_KEY` or `GOOGLE_API_KEY`. |
-| `GEMINI_MODEL` | No | `gemini-2.5-flash` | Gemini model ID used by the backend agent. |
+| `GEMINI_MODEL` | No | `gemini-3.5-flash-lite` | Gemini model ID used by the backend agent. |
 | `PORT` | No | `3000` | HTTP listen port (injected automatically by Render, Railway, and Cloud Run). |
 
 ### Health Check
@@ -43,7 +43,7 @@ Push this repository to GitHub and configure a single environment variable in yo
 {
   "status": "ok",
   "geminiConfigured": true,
-  "model": "gemini-2.5-flash",
+  "model": "gemini-3.5-flash-lite",
   "envSource": "GEMINI_API_KEY"
 }
 ```

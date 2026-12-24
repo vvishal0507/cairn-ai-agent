@@ -125,7 +125,8 @@ export async function runCairnAgentStream(
       targetCity,
       analysis.occupation,
       analysis.shiftHours,
-      signal
+      signal,
+      payload.clientWeather
     );
     if (signal.aborted) return;
 
@@ -148,6 +149,9 @@ export async function runCairnAgentStream(
         title: outcome.title,
         message: outcome.message,
         suggestion: outcome.suggestion,
+        retryLocation: outcome.retryLocation,
+        retryOccupation: analysis.occupation,
+        retryShiftHours: analysis.shiftHours,
       };
       fullContent = `${outcome.message} ${outcome.suggestion}`;
       updateStep('STRUCTURED_RESPONSE', 'completed', 'Rendered honest inline recovery card.', 1);
@@ -167,7 +171,7 @@ export async function runCairnAgentStream(
     updateStep(
       'TOOL_EXECUTION',
       'completed',
-      `Open-Meteo OK (${outcome.geocodeLatencyMs + outcome.forecastLatencyMs}ms) · Stull WBGT ${wbgtCard.wbgtC.toFixed(
+      `${outcome.weatherSource} OK (${outcome.geocodeLatencyMs + outcome.forecastLatencyMs}ms) · Stull WBGT ${wbgtCard.wbgtC.toFixed(
         1
       )}°C (${wbgtCard.riskLevel}) · Overpass: ${
         wbgtCard.shelters.source === 'overpass'
@@ -289,7 +293,7 @@ export async function runCairnAgentStream(
     );
 
     const baseline = runDeterministicReliefAudit(documentText, payload.language, caseId);
-    const auditResult = await runGeminiReliefAudit(documentText, payload.language, baseline);
+    const auditResult = await runGeminiReliefAudit(documentText, payload.language, baseline, signal);
     if (signal.aborted) return;
 
     reliefCard = auditResult.audit;

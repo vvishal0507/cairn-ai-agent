@@ -193,7 +193,7 @@ export function ReliefAuditCard({
             onChange={(e) => onUpdateNotes(e.target.value)}
             rows={3}
             placeholder="Add vehicle parking location, police report reference, timeline, or contact details..."
-            className="w-full rounded-xl border border-[#E5E7EB] dark:border-[#262A34] bg-[#FFFFFF] dark:bg-[#161920] px-3 py-2 text-xs text-[#111827] dark:text-[#F3F4F6] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#D97706]/40"
+            className="w-full rounded-xl border border-[#E5E7EB] dark:border-[#262A34] bg-[#FFFFFF] dark:bg-[#161920] px-3 py-2 text-xs text-[#111827] dark:text-gray-100 placeholder:text-[#6B7280] dark:placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#D97706]/40"
           />
         </div>
       )}

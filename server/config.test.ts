@@ -7,7 +7,7 @@ test('resolveServerConfig enforces exact API key fallback order and rejects plac
   assert.equal(none.geminiConfigured, false);
   assert.equal(none.apiKey, '');
   assert.equal(none.envSource, 'none');
-  assert.equal(none.modelName, 'gemini-2.5-flash');
+  assert.equal(none.modelName, 'gemini-3.5-flash-lite');
   assert.equal(none.port, 3000);
 
   const primary = resolveServerConfig({
@@ -49,12 +49,12 @@ test('resolveServerConfig parses GEMINI_MODEL and PORT safely', () => {
 });
 
 test('getHealthPayload returns exact schema and never leaks API key', () => {
-  const secret = 'test-dummy-key-123';
+  const secret = 'AIzaSyTestFakeSecretValue1234567890';
   const payload = getHealthPayload({ GEMINI_API_KEY: secret });
   assert.deepEqual(payload, {
     status: 'ok',
     geminiConfigured: true,
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     envSource: 'GEMINI_API_KEY',
   });
   assert.equal(JSON.stringify(payload).includes(secret), false);
